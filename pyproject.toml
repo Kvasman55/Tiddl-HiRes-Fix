@@ -4,11 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tiddl"
-version = "3.4.4"
-description = "Download Tidal tracks with CLI downloader."
+version = "3.4.4.post1"
+description = "Unofficial tiddl fork with Android PKCE auth for true 24-bit Hi-Res Tidal downloads."
 readme = "README.md"
 requires-python = ">=3.13"
-authors = [{ name = "oskvr37" }]
+authors = [
+  { name = "oskvr37" },
+  { name = "Kvasman55" },
+]
 classifiers = [
   "Environment :: Console",
   "Programming Language :: Python :: 3",
@@ -26,7 +29,9 @@ dependencies = [
 ]
 
 [project.urls]
-homepage = "https://github.com/oskvr37/tiddl"
+homepage = "https://github.com/Kvasman55/Tiddl-HiRes-Fix"
+repository = "https://github.com/Kvasman55/Tiddl-HiRes-Fix"
+upstream = "https://github.com/oskvr37/tiddl"
 
 [project.scripts]
 tiddl = "tiddl.cli.app:app"

@@ -37,10 +37,26 @@ class AuthResponse(BaseModel):
     access_token: str
     expires_in: int
     user_id: int
+    refresh_token: Optional[str] = None
 
 
 class AuthResponseWithRefresh(AuthResponse):
     refresh_token: str
+
+
+class AuthTokenResponse(BaseModel):
+    """Token response used by the Android PKCE flow.
+
+    Unlike the device-code response it does not contain the full user object,
+    so user id/country code are fetched separately from the sessions endpoint.
+    """
+
+    access_token: str
+    expires_in: int
+    refresh_token: Optional[str] = None
+    token_type: Optional[str] = None
+    scope: Optional[str] = None
+    user_id: Optional[int] = None
 
 
 class AuthDeviceResponse(BaseModel):

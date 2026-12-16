@@ -24,7 +24,7 @@ debug = false
 
 # if you don't specify the template for a resource
 # then default template will be used.
-default = "{album.artist}/{album.title}/{item.title}"
+default = "{album.artist}/{album.title}/{item.number:02} - {item.artist} - {item.title}"
 
 # track = "tracks/{item.id}"
 # video = "videos/{item.title}"
@@ -38,7 +38,7 @@ default = "{album.artist}/{album.title}/{item.title}"
 # normal - 320 kbps, m4a
 # high - 16 bit, 44.1 kHz, flac
 # max - up to 24 bit, 192 kHz, flac 
-track_quality = "high"
+track_quality = "max"
 
 # sd - 360p
 # hd - 720p
@@ -80,22 +80,16 @@ update_mtime = false
 # could be useful when data on Tidal has changed.
 rewrite_metadata = false
 
-# if this option is set to true, an .lrc file will be created alongside the 
-# track file with the same name
+# save a separate .lrc lyrics file next to the track.
 write_lrc_file = false
 
-# when enabled, existing path components are reused even if Tidal returns
-# different casing. This avoids creating separate paths on case-sensitive
-# filesystems that would conflict later when moved to case-insensitive systems.
-# For example, if "FooBar" already exists and the API returns "foobar",
-# downloads will continue under "FooBar".
+# match the case of existing files on disk when rewriting metadata
+# (useful on case-sensitive filesystems).
 match_existing_path_case = false
 
-# Dolby Atmos filter
-# none - download only STEREO tracks
-# only - download only DOLBY_ATMOS tracks
-# allow - download both
-# (both versions won't be downloaded at a time, it depends on what Tidal returns)
+# "none" - download stereo tracks only
+# "only" - download only Dolby Atmos tracks
+# "allow" - download both stereo and Dolby Atmos tracks
 atmos_filter = "none"
 
 
@@ -144,7 +138,7 @@ allowed = [
 # album = "albums/{album.artist} - {album.title}"
 
 # you can access: {playlist}
-# playlist = "playlists/{playlist.title}"
+# playlist = "playlists/{title}"
 
 
 [m3u]

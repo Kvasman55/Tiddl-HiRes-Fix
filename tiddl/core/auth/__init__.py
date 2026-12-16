@@ -1,4 +1,4 @@
-from .api import AuthAPI
+from .api import AndroidAuthAPI, AuthAPI
 from .exceptions import AuthClientError
 
-__all__ = ["AuthAPI", "AuthClientError"]
+__all__ = ["AuthAPI", "AndroidAuthAPI", "AuthClientError"]

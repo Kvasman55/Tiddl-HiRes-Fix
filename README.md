@@ -1,181 +1,293 @@
-# Tidal Downloader
+# tiddl — Hi-Res Fix (unofficial fork)
 
-Download tracks and videos from Tidal with max quality! `tiddl` is CLI app written in Python.
+An unofficial fork of [**oskvr37/tiddl**](https://github.com/oskvr37/tiddl) that fixes
+**24-bit Hi-Res (`HI_RES_LOSSLESS`) downloads** on Tidal.
+
+`tiddl` is a CLI app written in Python for downloading tracks and videos from Tidal.
 
 > [!WARNING]
-> `This app is for personal use only and is not affiliated with Tidal. Users must ensure their use complies with Tidal's terms of service and local copyright laws. Downloaded tracks are for personal use and may not be shared or redistributed. The developer assumes no responsibility for misuse of this app.`
-
-![PyPI - Downloads](https://img.shields.io/pypi/dm/tiddl?style=for-the-badge&color=%2332af64)
-![PyPI - Version](https://img.shields.io/pypi/v/tiddl?style=for-the-badge)
-[<img src="https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge" />](https://gitmoji.dev)
-
-# Installation
-
-`tiddl` is available at [python package index](https://pypi.org/project/tiddl/) and you can install it with your favorite Python package manager.
+> This is a **vibe-coded** project. It was produced with heavy AI assistance and only
+> lightly reviewed by a human. It works for the author's use case, but expect rough
+> edges, missing tests and possible breakage when Tidal changes something.
+> Use it at your own risk.
 
 > [!IMPORTANT]
-> Also make sure you have installed  [`ffmpeg`](https://ffmpeg.org/download.html) - it is used to convert downloaded tracks to proper format.
+> This app is for **personal use only** and is **not affiliated with Tidal**.
+> You must make sure your use complies with Tidal's terms of service and local
+> copyright law. Downloaded tracks are for personal use and may not be shared or
+> redistributed. The author assumes no responsibility for misuse.
 
-## uv
+---
 
-We recommend using [uv](https://docs.astral.sh/uv/)
+## What this fork fixes
+
+Tidal's TV/device login only receives 16-bit / 44.1 kHz streams, even when a track
+has a 24-bit Hi-Res master. As a result, `tiddl` with a normal login silently
+downloads `LOSSLESS` (16-bit) instead of `HI_RES_LOSSLESS` (24-bit).
+
+This fork switches the login to the **official Tidal Android client PKCE flow**, which
+is allowed to request true Hi-Res streams.
+
+### Changes vs upstream
+
+| Change | Description |
+| --- | --- |
+| **Android PKCE login** | `tiddl auth login` now uses the Android client (`client_id = 6BDSRdpK9hqEBTgU`, redirect `https://tidal.com/android/login/auth`, scope `r_usr w_usr`). |
+| **Legacy TV login kept** | The old device-code flow is still available as `tiddl auth login --device` (max 16-bit). |
+| **Auth-aware refresh** | Token refresh uses the client that matches the login method and persists a rotated `refresh_token`. |
+| **401 loop guard** | Prevents an endless refresh loop when the API keeps returning `401` (e.g. region-locked tracks). |
+| **Quality fallback** | If a quality is unavailable, it steps down `HI_RES_LOSSLESS → LOSSLESS → HIGH → LOW` instead of failing the whole download. Auth/region/not-found errors are **not** retried. |
+
+Everything else is the upstream `tiddl` 3.4.4 codebase.
+
+---
+
+## Requirements
+
+- **Python 3.13+**
+- **[ffmpeg](https://ffmpeg.org/download.html)** in your `PATH` — used to remux
+  downloaded audio into the final format.
+- A Tidal account with a Hi-Res-capable subscription for 24-bit output.
+
+---
+
+## Installation
+
+> [!IMPORTANT]
+> Install this fork **instead of** the PyPI `tiddl`, not alongside it. Both provide
+> the same `tiddl` command, so uninstall any existing copy first.
+
+### uv (recommended)
 
 ```bash
-uv tool install tiddl
+# remove the PyPI version if it is already installed
+uv tool uninstall tiddl
+
+# install this fork directly from GitHub
+uv tool install git+https://github.com/Kvasman55/Tiddl-HiRes-Fix
 ```
 
-To install exact version e.g. 3.4.1
+### pip
 
 ```bash
-uv tool install tiddl==3.4.1
+pip uninstall -y tiddl
+pip install "git+https://github.com/Kvasman55/Tiddl-HiRes-Fix"
 ```
 
-## pip
-
-You can also use [pip](https://packaging.python.org/en/latest/tutorials/installing-packages/)
+### pipx
 
 ```bash
-pip install tiddl
+pipx uninstall tiddl
+pipx install "git+https://github.com/Kvasman55/Tiddl-HiRes-Fix"
 ```
 
-## docker
-
-**coming soon**
-
-# Usage
-
-Run the app with `tiddl`
+### Updating
 
 ```bash
-$ tiddl
- Usage: tiddl [OPTIONS] COMMAND [ARGS]...
+# uv
+uv tool install --force git+https://github.com/Kvasman55/Tiddl-HiRes-Fix
 
- tiddl - download tidal tracks ♫
-
-╭─ Options ───────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ --omit-cache            --no-omit-cache      [default: no-omit-cache]                                       │
-│ --debug                 --no-debug           [default: no-debug]                                            │
-│ --install-completion                         Install completion for the current shell.                      │
-│ --show-completion                            Show completion for the current shell, to copy it or customize │
-│                                              the installation.                                              │
-│ --help                                       Show this message and exit.                                    │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ auth       Manage Tidal authentication.                                                                     │
-│ download   Download Tidal resources.                                                                        │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+# pip
+pip install --force-reinstall "git+https://github.com/Kvasman55/Tiddl-HiRes-Fix"
 ```
+
+> [!NOTE]
+> Do **not** run `uv tool upgrade tiddl` expecting this fork to update. That upgrades
+> the PyPI package and will replace the fork with the unpatched upstream version.
+
+### From a local clone (development)
+
+```bash
+git clone https://github.com/Kvasman55/Tiddl-HiRes-Fix
+cd Tiddl-HiRes-Fix
+
+uv venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+uv pip install -e .
+```
+
+---
 
 ## Authentication
 
-Login to app with your Tidal account: run the command below and follow instructions.
+Run:
 
 ```bash
 tiddl auth login
 ```
 
-## Downloading
+1. A Tidal login page opens in your browser (or copy the printed URL).
+2. Log in with your Tidal account.
+3. The browser redirects to `https://tidal.com/android/login/auth?code=...`.
+   The page may look blank or show an error — **that is normal**.
+4. Copy the **entire URL** from the address bar, paste it into the terminal and press Enter.
 
-You can download tracks / videos / albums / artists / playlists / mixes.
+You should see:
+
+```
+Logged in with the Android client! 24-bit Hi-Res downloads are now enabled.
+```
+
+If you are already logged in and want to switch to the Android client:
 
 ```bash
-$ tiddl download url <url>
+tiddl auth login --force
+```
+
+To use the old TV device-code flow (16-bit only):
+
+```bash
+tiddl auth login --device
 ```
 
 > [!TIP]
-> You don't have to paste full urls, track/103805726, album/103805723 etc. will also work
+> `tiddl auth login --no-browser` prints the URL instead of opening a browser.
+> Disable ad blockers if the Tidal login page refuses to load.
 
-Run `tiddl download` to see available download options.
+---
+
+## Usage
+
+```bash
+tiddl download url <url>
+```
+
+You can download tracks, videos, albums, artists, playlists and mixes. Short forms
+such as `track/103805726` or `album/103805723` also work.
+
+Run `tiddl download` to see all options.
 
 ### Quality
 
-| Quality | File extension |        Details        |
-| :-----: | :------------: | :-------------------: |
-|   LOW   |      .m4a      |        96 kbps        |
-| NORMAL  |      .m4a      |       320 kbps        |
-|  HIGH   |     .flac      |   16-bit, 44.1 kHz    |
-|   MAX   |     .flac      | Up to 24-bit, 192 kHz |
+| Quality | Extension | Details |
+| :---: | :---: | :--- |
+| `low` | `.m4a` | 96 kbps |
+| `normal` | `.m4a` | 320 kbps |
+| `high` | `.flac` | 16-bit, 44.1 kHz |
+| `max` | `.flac` | Up to 24-bit, 192 kHz |
 
-### Output
+Set `track_quality = "max"` in your config (see below) to request Hi-Res.
 
-You can format filenames of your downloaded resources and put them in different directories.
+A successful 24-bit download is reported in the terminal as, for example:
 
-For example, setting output flag to `"{album.artist}/{album.title}/{item.number:02d}. {item.title}"`
-will download tracks like following:
+```
+Downloaded <track>  24-bit, 96 kHz
+```
+
+### Output templates
+
+Filenames and folders are configurable. For example:
+
+```toml
+default = "{album.artist}/{album.title}/{item.number:02} - {item.artist} - {item.title}"
+```
+
+produces:
 
 ```
 Music
 └── Kanye West
     └── Graduation
-        ├── 01. Good Morning.flac
-        ├── 02. Champion.flac
-        ├── 03. Stronger.flac
-        ├── 04. I Wonder.flac
-        ├── 05. Good Life.flac
-        ├── 06. Can't Tell Me Nothing.flac
-        ├── 07. Barry Bonds.flac
-        ├── 08. Drunk and Hot Girls.flac
-        ├── 09. Flashing Lights.flac
-        ├── 10. Everything I Am.flac
-        ├── 11. The Glory.flac
-        ├── 12. Homecoming.flac
-        ├── 13. Big Brother.flac
-        └── 14. Good Night.flac
+        ├── 01 - Kanye West - Good Morning.flac
+        ├── 02 - Kanye West - Champion.flac
+        ├── 03 - Kanye West - Stronger.flac
+        └── ...
 ```
 
-> [!NOTE]
-> Learn more about [file templating](/docs/templating.md)
+See [`docs/templating.md`](docs/templating.md) for all available fields.
 
-## Configuration files
+---
 
-Files of the app are created in your home directory. By default, the app is located at `~/.tiddl`.
+## Configuration
 
-You can (and should) create the `config.toml` file to configure the app how you want.
+App files live in `~/.tiddl` (Windows: `C:\Users\<you>\.tiddl`). You can override the
+location with the `TIDDL_PATH` environment variable.
 
-You can copy example config from docs [config.example.toml](/docs/config.example.toml)
-
-## Environment variables
-
-### Custom app path
-
-You can set `TIDDL_PATH` environment variable to use custom path for `tiddl` app.
-
-Example CLI usage:
-
-```sh
-TIDDL_PATH=~/custom/tiddl tiddl auth login
-```
-
-### Auth stopped working?
-
-Set `TIDDL_AUTH` environment variable to use another credentials.
-
-TIDDL_AUTH=<CLIENT_ID>;<CLIENT_SECRET>
-
-# Development
-
-Clone the repository
+Create `config.toml` there, or copy the example:
 
 ```bash
-git clone https://github.com/oskvr37/tiddl
-cd tiddl
+cp docs/config.example.toml ~/.tiddl/config.toml
 ```
 
-You should create virtual environment and activate it
+Minimal example:
+
+```toml
+[templates]
+default = "{album.artist}/{album.title}/{item.number:02} - {item.artist} - {item.title}"
+
+[download]
+track_quality = "max"
+download_path = "E:/Tiddl"
+```
+
+See [`docs/config.example.toml`](docs/config.example.toml) for every option.
+
+---
+
+## Verifying that Hi-Res actually works
+
+From a clone of this repository, with a valid login:
 
 ```bash
-uv venv
-source .venv/Scripts/activate
+python scripts/check_quality.py            # checks a known Hi-Res track
+python scripts/check_quality.py 1781892    # or pass a track id / search query
 ```
 
-Install package with `--editable` flag
+Expected output for a Hi-Res track:
 
-```bash
-uv pip install -e .
+```
+Stream.audioQuality: HI_RES_LOSSLESS
+Stream.bitDepth: 24
+Stream.sampleRate: 44100
+Auth method: android
+OK: 24-bit Hi-Res is available.
 ```
 
-# Resources
+If it reports `LOSSLESS` / `16` / `device (legacy)`, run `tiddl auth login --force`
+and complete the Android login.
 
-[Tidal API wiki (api endpoints)](https://github.com/Fokka-Engineering/TIDAL)
+---
 
-[Tidal-Media-Downloader (inspiration)](https://github.com/yaronzz/Tidal-Media-Downloader)
+## Troubleshooting
+
+**`Already logged in`**
+Run `tiddl auth login --force`.
+
+**Login page shows an error or stays blank**
+That is expected after the redirect. Just copy the full URL from the address bar.
+
+**Login page won't load / 403**
+Disable ad blockers and content blockers, or try another browser.
+
+**Still downloading 16-bit**
+Make sure the account is logged in with `auth_method: android`
+(see `~/.tiddl/auth.json`) and that `track_quality = "max"` is set.
+
+**`uv tool upgrade` broke Hi-Res again**
+Upgrading reinstalls the PyPI version. Reinstall the fork with
+`uv tool install --force git+https://github.com/Kvasman55/Tiddl-HiRes-Fix`.
+
+---
+
+## Acknowledgements
+
+Huge thanks to [**@oskvr37**](https://github.com/oskvr37) for creating and maintaining
+[tiddl](https://github.com/oskvr37/tiddl). This fork is just a small patch on top of
+their work — all the heavy lifting is theirs.
+
+Special and sincere thanks to everyone who investigated, tested and shared the Android
+PKCE workaround in
+[**tiddl issue #448**](https://github.com/oskvr37/tiddl/issues/448). That discussion is
+the entire reason true 24-bit Hi-Res works here: the Android client details and the
+`tiddl_patches.py` idea came from the community in that thread. Thank you for sharing
+your findings!
+
+## Credits
+
+- [Tidal API wiki](https://github.com/Fokka-Engineering/TIDAL)
+- [Tidal-Media-Downloader](https://github.com/yaronzz/Tidal-Media-Downloader) (inspiration)
+
+## License
+
+[Apache License 2.0](LICENSE), inherited from the upstream project.

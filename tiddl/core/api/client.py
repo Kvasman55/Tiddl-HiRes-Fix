@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 from logging import getLogger
 from pathlib import Path
 from typing import Any, Type, TypeVar, Callable, Optional
@@ -20,6 +22,11 @@ T = TypeVar("T", bound=BaseModel)
 API_URL = "https://api.tidal.com/v1"
 MAX_RETRIES = 5
 RETRY_DELAY = 2
+
+# Minimum time between two token refreshes. Prevents an infinite 401 ->
+# refresh -> 401 loop on tracks that are not available in the user's region.
+REFRESH_COOLDOWN = 60
+_refresh_guard = threading.Lock()
 
 log = getLogger(__name__)
 
@@ -77,68 +84,80 @@ class TidalClient:
         and parse it into the given Pydantic model.
         """
 
-        res = self.session.get(
-            f"{API_URL}/{endpoint}", params=params, expire_after=expire_after
-        )
+        attempt = _attempt
+        retried_auth = False
 
-        if res.status_code == 401 and self.on_token_expiry:
-            token = self.on_token_expiry()
-
-            if token:
-                self.token = token
-
-            return self.fetch(
-                model=model,
-                endpoint=endpoint,
-                params=params,
-                expire_after=expire_after,
-                _attempt=MAX_RETRIES - 1,
+        while True:
+            sent_token = self.token
+            res = self.session.get(
+                f"{API_URL}/{endpoint}", params=params, expire_after=expire_after
             )
 
-        log.debug(
-            f"{endpoint} {params} '{'HIT' if res.from_cache else 'MISS'}' [{res.status_code}]",
-        )
+            if res.status_code == 401 and self.on_token_expiry and not retried_auth:
+                retried_auth = True
 
-        try:
-            data = res.json()
-        except JSONDecodeError as e:
-            if _attempt >= MAX_RETRIES:
-                log.error(f"JSON decode failed after {MAX_RETRIES} attempts: {e}")
+                with _refresh_guard:
+                    last_refresh = getattr(self, "_refreshed_at", 0.0)
+                    if (
+                        self.token == sent_token
+                        and time.monotonic() - last_refresh > REFRESH_COOLDOWN
+                    ):
+                        self._refreshed_at = time.monotonic()
+                        token = self.on_token_expiry()
+
+                        if token:
+                            self.token = token
+
+                if self.token != sent_token:
+                    continue
+
+            log.debug(
+                f"{endpoint} {params} '{'HIT' if res.from_cache else 'MISS'}' [{res.status_code}]",
+            )
+
+            try:
+                data = res.json()
+            except JSONDecodeError as e:
+                if attempt >= MAX_RETRIES:
+                    log.error(f"JSON decode failed after {MAX_RETRIES} attempts: {e}")
+                    raise ApiError(
+                        status=res.status_code,
+                        subStatus="0",
+                        userMessage="Response body does not contain valid json.",
+                    )
+
+                log.warning(f"JSON decode error, retrying {attempt}/{MAX_RETRIES}")
+                sleep(RETRY_DELAY)
+                attempt += 1
+                continue
+
+            if self.debug_path:
+                file = self.debug_path / f"{endpoint}.json"
+                file.parent.mkdir(parents=True, exist_ok=True)
+
+                file.write_text(
+                    json.dumps(
+                        {
+                            "status_code": res.status_code,
+                            "endpoint": endpoint,
+                            "params": params,
+                            "data": data,
+                        },
+                        indent=2,
+                    )
+                )
+
+            if res.status_code != 200:
+                log.error(f"{endpoint=}, {params=}, {data=}")
+                body = data if isinstance(data, dict) else {}
                 raise ApiError(
-                    status=res.status_code,
-                    subStatus="0",
-                    userMessage="Response body does not contain valid json.",
+                    status=body.get("status", res.status_code),
+                    subStatus=str(body.get("subStatus", "")),
+                    userMessage=(
+                        body.get("userMessage")
+                        or body.get("error_description")
+                        or res.reason
+                    ),
                 )
 
-            log.warning(f"JSON decode error, retrying {_attempt}/{MAX_RETRIES}")
-            sleep(RETRY_DELAY)
-
-            return self.fetch(
-                model=model,
-                endpoint=endpoint,
-                params=params,
-                expire_after=expire_after,
-                _attempt=_attempt + 1,
-            )
-
-        if self.debug_path:
-            file = self.debug_path / f"{endpoint}.json"
-            file.parent.mkdir(parents=True, exist_ok=True)
-
-            file.write_text(
-                json.dumps(
-                    {
-                        "status_code": res.status_code,
-                        "endpoint": endpoint,
-                        "params": params,
-                        "data": data,
-                    },
-                    indent=2,
-                )
-            )
-
-        if res.status_code != 200:
-            log.error(f"{endpoint=}, {params=}, {data=}")
-            raise ApiError(**data)
-
-        return model.model_validate(data)
+            return model.model_validate(data)

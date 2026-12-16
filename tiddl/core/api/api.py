@@ -1,8 +1,10 @@
+from logging import getLogger
 from typing import Literal, TypeAlias
 
 from requests_cache import DO_NOT_CACHE, EXPIRE_IMMEDIATELY
 
 from .client import TidalClient
+from .exceptions import ApiError
 from .models.base import (
     AlbumItems,
     AlbumItemsCredits,
@@ -29,6 +31,18 @@ from .models.resources import (
 from .models.review import AlbumReview
 
 ID: TypeAlias = str | int
+
+log = getLogger(__name__)
+
+# Quality fallback order. If the requested asset is not available Tidal can
+# answer with an error (e.g. "asset is not ready"), so step down instead of
+# failing the whole download.
+TRACK_QUALITY_LADDER: tuple[TrackQuality, ...] = (
+    "HI_RES_LOSSLESS",
+    "LOSSLESS",
+    "HIGH",
+    "LOW",
+)
 
 
 class Limits:
@@ -223,16 +237,37 @@ class TidalAPI:
         )
 
     def get_track_stream(self, track_id: ID, quality: TrackQuality):
-        return self.client.fetch(
-            TrackStream,
-            f"tracks/{track_id}/playbackinfopostpaywall",
-            {
-                "audioquality": quality,
-                "playbackmode": "STREAM",
-                "assetpresentation": "FULL",
-            },
-            expire_after=DO_NOT_CACHE,
-        )
+        ladder = TRACK_QUALITY_LADDER[TRACK_QUALITY_LADDER.index(quality):]
+
+        for index, audio_quality in enumerate(ladder):
+            try:
+                return self.client.fetch(
+                    TrackStream,
+                    f"tracks/{track_id}/playbackinfopostpaywall",
+                    {
+                        "audioquality": audio_quality,
+                        "playbackmode": "STREAM",
+                        "assetpresentation": "FULL",
+                    },
+                    expire_after=DO_NOT_CACHE,
+                )
+            except ApiError as e:
+                message = str(e.user_message).lower()
+
+                # Do not retry the same unavailable/auth-protected asset with
+                # lower qualities.
+                if (
+                    index == len(ladder) - 1
+                    or e.status in (401, 403)
+                    or e.status == 404
+                    or "not found" in message
+                ):
+                    raise
+
+                log.warning(
+                    f"track {track_id}: {audio_quality} unavailable "
+                    f"({e}), trying {ladder[index + 1]}"
+                )
 
     def get_video(self, video_id: ID):
         return self.client.fetch(
